@@ -1,0 +1,64 @@
+.....................FFF.....                                            [100%]
+=================================== FAILURES ===================================
+____________________ test_return_holds_copy_for_queue_head _____________________
+
+client = <httpx.Client object at 0x7f572a7ebd90>
+
+    def test_return_holds_copy_for_queue_head(client):
+        first = client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0)).json()
+        second = client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0)).json()
+        assert (first["position"], second["position"]) == (1, 2)
+    
+        returned = client.post("/api/loans/4/return", headers=at(T0))
+        assert returned.status_code == 200, returned.text
+        assert returned.json()["status"] == "returned" and returned.json().get("fine") is None
+    
+        queue = client.get("/api/books/6/reservations", headers=at(T0)).json()
+>       assert [(i["reader_id"], i["status"], i["position"]) for i in queue["items"]] == [
+            (1, "ready", 1),
+            (2, "waiting", 2),
+        ]
+E       AssertionError: assert [(1, 'waiting...'waiting', 2)] == [(1, 'ready',...'waiting', 2)]
+E         
+E         At index 0 diff: (1, 'waiting', 1) != (1, 'ready', 1)
+E         Use -v to get more diff
+
+test_reservations.py:67: AssertionError
+___________________ test_hold_expiry_cascades_to_next_reader ___________________
+
+client = <httpx.Client object at 0x7f572a7b0b10>
+
+    def test_hold_expiry_cascades_to_next_reader(client):
+        client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0))
+        client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0))
+        client.post("/api/loans/4/return", headers=at(T0))
+    
+        before = client.get("/api/books/6/reservations", headers=at("2026-03-11T08:59:59Z")).json()
+>       assert [(i["reader_id"], i["status"]) for i in before["items"]] == [(1, "ready"), (2, "waiting")]
+E       AssertionError: assert [(1, 'waiting...2, 'waiting')] == [(1, 'ready'), (2, 'waiting')]
+E         
+E         At index 0 diff: (1, 'waiting') != (1, 'ready')
+E         Use -v to get more diff
+
+test_reservations.py:86: AssertionError
+______________ test_ready_reader_borrows_and_cancel_releases_hold ______________
+
+client = <httpx.Client object at 0x7f572a7e9c10>
+
+    def test_ready_reader_borrows_and_cancel_releases_hold(client):
+        client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0))
+        second = client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0)).json()
+        client.post("/api/loans/4/return", headers=at(T0))
+    
+        # Reader 2 is only waiting and cannot jump the queue.
+        early = client.post("/api/loans", json={"book_id": 6, "reader_id": 2}, headers=at(T0))
+>       assert early.status_code == 409 and early.json()["detail"] == "No copies available"
+E       assert (201 == 409)
+E        +  where 201 = <Response [201 Created]>.status_code
+
+test_reservations.py:111: AssertionError
+=========================== short test summary info ============================
+FAILED test_reservations.py::test_return_holds_copy_for_queue_head - Assertio...
+FAILED test_reservations.py::test_hold_expiry_cascades_to_next_reader - Asser...
+FAILED test_reservations.py::test_ready_reader_borrows_and_cancel_releases_hold
+3 failed, 26 passed in 23.39s

@@ -1,0 +1,377 @@
+FF.FFFFFFFF.FFFFFFFFFFFF...F.                                            [100%]
+=================================== FAILURES ===================================
+____________ test_borrow_due_date_rolls_over_weekends_and_holidays _____________
+
+client = <httpx.Client object at 0x7fb9fcf37b50>
+
+    def test_borrow_due_date_rolls_over_weekends_and_holidays(client):
+        # Saturday 2026-03-14 + 14 days = Saturday 2026-03-28 -> Monday 2026-03-30
+        sat = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at("2026-03-14T10:00:00Z"))
+        assert sat.status_code == 201, sat.text
+>       assert sat.json()["borrowed_on"] == "2026-03-14"
+E       AssertionError: assert '2026-12-29' == '2026-03-14'
+E         
+E         - 2026-03-14
+E         + 2026-12-29
+
+test_clock_rules.py:9: AssertionError
+________________ test_clock_header_validation_and_default_clock ________________
+
+client = <httpx.Client object at 0x7fb9fcc07150>
+
+    def test_clock_header_validation_and_default_clock(client):
+        bad = client.get("/api/books", headers={"X-Library-Now": "definitely-not-a-date"})
+>       assert bad.status_code == 422
+E       assert 200 == 422
+E        +  where 200 = <Response [200 OK]>.status_code
+
+test_clock_rules.py:26: AssertionError
+______________ test_return_overdue_creates_fine_settled_at_return ______________
+
+client = <httpx.Client object at 0x7fb9fcf34fd0>
+
+    def test_return_overdue_creates_fine_settled_at_return(client):
+        late_days = 4  # due 2026-03-06, returned 2026-03-10
+        returned = client.post("/api/loans/2/return", headers=at(T0))
+        assert returned.status_code == 200, returned.text
+        body = returned.json()
+>       assert body["status"] == "returned" and body["returned_on"] == "2026-03-10"
+E       AssertionError: assert ('returned' == 'returned'
+E         
+E           returned and '2026-12-29' == '2026-03-10'
+E         
+E         - 2026-03-10
+E         + 2026-12-29)
+
+test_fines.py:10: AssertionError
+_________________________ test_fine_is_capped_per_loan _________________________
+
+client = <httpx.Client object at 0x7fb9fcc12f50>
+
+    def test_fine_is_capped_per_loan(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-01-02T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+>       assert loan["due_date"] == "2026-01-16"
+E       AssertionError: assert '2027-01-12' == '2026-01-16'
+E         
+E         - 2026-01-16
+E         ?    ^     ^
+E         + 2027-01-12
+E         ?    ^     ^
+
+test_fines.py:32: AssertionError
+_________________ test_unpaid_fine_blocks_borrowing_until_paid _________________
+
+client = <httpx.Client object at 0x7fb9fcf26690>
+
+    def test_unpaid_fine_blocks_borrowing_until_paid(client):
+        returned = client.post("/api/loans/2/return", headers=at(T0)).json()
+>       fine_id = returned["fine"]["id"]
+                  ^^^^^^^^^^^^^^^^
+E       KeyError: 'fine'
+
+test_fines.py:43: KeyError
+________________ test_later_fine_uses_renewed_due_date_as_base _________________
+
+client = <httpx.Client object at 0x7fb9fc266a10>
+
+    def test_later_fine_uses_renewed_due_date_as_base(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-03-02T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+>       assert loan["due_date"] == "2026-03-16"
+E       AssertionError: assert '2027-01-12' == '2026-03-16'
+E         
+E         - 2026-03-16
+E         + 2027-01-12
+
+test_fines.py:64: AssertionError
+____________________ test_import_valid_csv_inserts_all_rows ____________________
+
+client = <httpx.Client object at 0x7fb9fc267310>
+
+    def test_import_valid_csv_inserts_all_rows(client):
+        csv_text = "\n".join(
+            [
+                HEADER,
+                "978-1-000000-01-6,Designing Data-Intensive Applications,Martin Kleppmann,2017,distributed,2",
+                "9781000000023,Refactoring,Martin Fowler,2018,programming,1",
+            ]
+        )
+        resp = client.post("/api/books/import", json={"csv_text": csv_text}, headers=at(T0))
+>       assert resp.status_code == 201, resp.text
+E       AssertionError: {"detail":"Method Not Allowed"}
+E       assert 405 == 201
+E        +  where 405 = <Response [405 Method Not Allowed]>.status_code
+
+test_import.py:16: AssertionError
+____________ test_import_reports_all_row_errors_and_inserts_nothing ____________
+
+client = <httpx.Client object at 0x7fb9fcc3c1d0>
+
+    def test_import_reports_all_row_errors_and_inserts_nothing(client):
+        csv_text = "\n".join(
+            [
+                HEADER,
+                "9781000000010,Bad Checksum,Author One,2020,programming,1",
+                "9781000000030,Bad Year And Copies,Author Two,1800,programming,0",
+                "9781000000047,,,2020,programming,1",
+                "9781000000054,Too Few Columns,Author Three",
+                "9781000000016,First Valid Row,Author Four,2020,programming,1",
+                "9781000000016,Duplicate In File,Author Five,2021,design,2",
+                "9780132350884,Already In Library,Author Six,2008,programming,1",
+            ]
+        )
+        resp = client.post("/api/books/import", json={"csv_text": csv_text}, headers=at(T0))
+>       assert resp.status_code == 422, resp.text
+E       AssertionError: {"detail":"Method Not Allowed"}
+E       assert 405 == 422
+E        +  where 405 = <Response [405 Method Not Allowed]>.status_code
+
+test_import.py:50: AssertionError
+____________ test_import_header_errors_and_recovery_after_failures _____________
+
+client = <httpx.Client object at 0x7fb9fcc3efd0>
+
+    def test_import_header_errors_and_recovery_after_failures(client):
+        bad_header = client.post(
+            "/api/books/import", json={"csv_text": "isbn,title,author,year,category\nx"}, headers=at(T0)
+        )
+>       assert bad_header.status_code == 422
+E       assert 405 == 422
+E        +  where 405 = <Response [405 Method Not Allowed]>.status_code
+
+test_import.py:75: AssertionError
+____________ test_v1_database_upgrades_in_place_without_losing_data ____________
+
+tmp_path = PosixPath('/tmp/pytest-of-ccc/pytest-30/test_v1_database_upgrades_in_p0')
+
+    def test_v1_database_upgrades_in_place_without_losing_data(tmp_path):
+        run_dir = tmp_path / "run"
+        db_path = run_dir / "legacy.db"
+        env = make_env_for(db_path, run_dir)
+    
+        # 1) Build a genuine v1 database by running the untouched starter.
+        with running_server(env, backend=STARTER_BACKEND) as starter_url:
+            with _client(starter_url) as c:
+                assert c.get("/api/books").json()["total"] == 6
+                assert c.get("/api/loans").json()["total"] == 4
+        assert db_path.exists()
+    
+        # 2) Start the candidate implementation on the same file; no re-seeding, v2 works.
+        with running_server(env) as url:
+            with _client(url) as c:
+                books = c.get("/api/books", headers=at(T0)).json()
+                assert books["total"] == 6
+                assert [(b["id"], b["available_copies"]) for b in books["items"]][:3] == [
+                    (1, 2), (2, 2), (3, 0),
+                ]
+                loans = c.get("/api/loans", headers=at(T0)).json()
+                assert loans["total"] == 4
+                legacy = c.get("/api/loans/1", headers=at(T0)).json()
+                assert legacy["due_date"] == "2026-03-11"
+>               assert legacy["renew_count"] == 0 and legacy["renewable"] is True
+                       ^^^^^^^^^^^^^^^^^^^^^
+E               KeyError: 'renew_count'
+
+test_legacy_migration.py:38: KeyError
+_____________________ test_reminders_segments_and_sorting ______________________
+
+client = <httpx.Client object at 0x7fb9fc26d550>
+
+    def test_reminders_segments_and_sorting(client):
+        page = client.get("/api/reminders", headers=at(T0)).json()
+>       assert page["total"] == 2 and page["page"] == 1 and page["page_size"] == 20
+               ^^^^^^^^^^^^^
+E       KeyError: 'total'
+
+test_reminders.py:7: KeyError
+_________________ test_reminders_filters_pagination_and_bounds _________________
+
+client = <httpx.Client object at 0x7fb9fcefac10>
+
+    def test_reminders_filters_pagination_and_bounds(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-02-24T10:00:00Z"))
+        assert created.status_code == 201
+        new_id = created.json()["id"]
+    
+        combined = client.get("/api/reminders", headers=at(T0)).json()
+>       assert combined["total"] == 3
+               ^^^^^^^^^^^^^^^^^
+E       KeyError: 'total'
+
+test_reminders.py:45: KeyError
+__________________ test_renew_extends_due_date_and_marks_loan __________________
+
+client = <httpx.Client object at 0x7fb9fcf31ad0>
+
+    def test_renew_extends_due_date_and_marks_loan(client):
+        first = client.post("/api/loans/1/renew", headers=at(T0))
+>       assert first.status_code == 200, first.text
+E       AssertionError: {"detail":"Not Found"}
+E       assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+test_renewals.py:7: AssertionError
+____________________ test_renew_due_date_rolls_over_holiday ____________________
+
+client = <httpx.Client object at 0x7fb9fcc3fd10>
+
+    def test_renew_due_date_rolls_over_holiday(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at("2026-04-03T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan_id = created.json()["id"]
+>       assert created.json()["due_date"] == "2026-04-17"
+E       AssertionError: assert '2027-01-12' == '2026-04-17'
+E         
+E         - 2026-04-17
+E         + 2027-01-12
+
+test_renewals.py:25: AssertionError
+____________ test_renew_rejects_second_attempt_returned_and_missing ____________
+
+client = <httpx.Client object at 0x7fb9fc267010>
+
+    def test_renew_rejects_second_attempt_returned_and_missing(client):
+>       assert client.post("/api/loans/1/renew", headers=at(T0)).status_code == 200
+E       AssertionError: assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+E        +    where <Response [404 Not Found]> = post('/api/loans/1/renew', headers={'X-Library-Now': '2026-03-10T09:00:00Z'})
+E        +      where post = <httpx.Client object at 0x7fb9fc267010>.post
+E        +      and   {'X-Library-Now': '2026-03-10T09:00:00Z'} = at('2026-03-10T09:00:00Z')
+
+test_renewals.py:35: AssertionError
+________________ test_renew_rejects_overdue_and_reserved_loans _________________
+
+client = <httpx.Client object at 0x7fb9fcc37c50>
+
+    def test_renew_rejects_overdue_and_reserved_loans(client):
+        # Loan 2 is 4 days overdue on 2026-03-10.
+        overdue = client.post("/api/loans/2/renew", headers=at(T0))
+>       assert overdue.status_code == 409 and overdue.json()["detail"] == "Overdue loan cannot be renewed"
+E       assert (404 == 409)
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+test_renewals.py:49: AssertionError
+___________________ test_renew_still_allowed_on_the_due_date ___________________
+
+client = <httpx.Client object at 0x7fb9fc2a8610>
+
+    def test_renew_still_allowed_on_the_due_date(client):
+        ok = client.post("/api/loans/1/renew", headers=at("2026-03-11T23:59:59Z"))
+>       assert ok.status_code == 200, ok.text
+E       AssertionError: {"detail":"Not Found"}
+E       assert 404 == 200
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+test_renewals.py:73: AssertionError
+____________ test_reservation_requires_no_copies_and_no_duplicates _____________
+
+client = <httpx.Client object at 0x7fb9fc2650d0>
+
+    def test_reservation_requires_no_copies_and_no_duplicates(client):
+        available = client.post("/api/books/1/reservations", json={"reader_id": 2}, headers=at(T0))
+>       assert available.status_code == 409 and available.json()["detail"] == "Copies are available"
+E       assert (404 == 409)
+E        +  where 404 = <Response [404 Not Found]>.status_code
+
+test_reservations.py:7: AssertionError
+_____________ test_queue_positions_follow_fifo_and_cancel_releases _____________
+
+client = <httpx.Client object at 0x7fb9fcc3dc50>
+
+    def test_queue_positions_follow_fifo_and_cancel_releases(client):
+        ids = {}
+        for reader in (1, 2, 3):
+            res = client.post("/api/books/6/reservations", json={"reader_id": reader}, headers=at(T0))
+>           assert res.status_code == 201, res.text
+E           AssertionError: {"detail":"Not Found"}
+E           assert 404 == 201
+E            +  where 404 = <Response [404 Not Found]>.status_code
+
+test_reservations.py:31: AssertionError
+____________________ test_return_holds_copy_for_queue_head _____________________
+
+client = <httpx.Client object at 0x7fb9fc2aad10>
+
+    def test_return_holds_copy_for_queue_head(client):
+        first = client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0)).json()
+        second = client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0)).json()
+>       assert (first["position"], second["position"]) == (1, 2)
+                ^^^^^^^^^^^^^^^^^
+E       KeyError: 'position'
+
+test_reservations.py:60: KeyError
+___________________ test_hold_expiry_cascades_to_next_reader ___________________
+
+client = <httpx.Client object at 0x7fb9fc2da210>
+
+    def test_hold_expiry_cascades_to_next_reader(client):
+        client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0))
+        client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0))
+        client.post("/api/loans/4/return", headers=at(T0))
+    
+        before = client.get("/api/books/6/reservations", headers=at("2026-03-11T08:59:59Z")).json()
+>       assert [(i["reader_id"], i["status"]) for i in before["items"]] == [(1, "ready"), (2, "waiting")]
+                                                       ^^^^^^^^^^^^^^^
+E       KeyError: 'items'
+
+test_reservations.py:86: KeyError
+______________ test_ready_reader_borrows_and_cancel_releases_hold ______________
+
+client = <httpx.Client object at 0x7fb9fc2da890>
+
+    def test_ready_reader_borrows_and_cancel_releases_hold(client):
+        client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0))
+        second = client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0)).json()
+        client.post("/api/loans/4/return", headers=at(T0))
+    
+        # Reader 2 is only waiting and cannot jump the queue.
+        early = client.post("/api/loans", json={"book_id": 6, "reader_id": 2}, headers=at(T0))
+>       assert early.status_code == 409 and early.json()["detail"] == "No copies available"
+E       assert (201 == 409)
+E        +  where 201 = <Response [201 Created]>.status_code
+
+test_reservations.py:111: AssertionError
+______________________ test_borrow_and_return_round_trip _______________________
+
+client = <httpx.Client object at 0x7fb9fcc278d0>
+
+    def test_borrow_and_return_round_trip(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at(T0))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+        assert loan["book_id"] == 2 and loan["reader_id"] == 1
+>       assert loan["borrowed_on"] == "2026-03-10"
+E       AssertionError: assert '2026-12-29' == '2026-03-10'
+E         
+E         - 2026-03-10
+E         + 2026-12-29
+
+test_v1_contract.py:81: AssertionError
+=========================== short test summary info ============================
+FAILED test_clock_rules.py::test_borrow_due_date_rolls_over_weekends_and_holidays
+FAILED test_clock_rules.py::test_clock_header_validation_and_default_clock - ...
+FAILED test_fines.py::test_return_overdue_creates_fine_settled_at_return - As...
+FAILED test_fines.py::test_fine_is_capped_per_loan - AssertionError: assert '...
+FAILED test_fines.py::test_unpaid_fine_blocks_borrowing_until_paid - KeyError...
+FAILED test_fines.py::test_later_fine_uses_renewed_due_date_as_base - Asserti...
+FAILED test_import.py::test_import_valid_csv_inserts_all_rows - AssertionErro...
+FAILED test_import.py::test_import_reports_all_row_errors_and_inserts_nothing
+FAILED test_import.py::test_import_header_errors_and_recovery_after_failures
+FAILED test_legacy_migration.py::test_v1_database_upgrades_in_place_without_losing_data
+FAILED test_reminders.py::test_reminders_segments_and_sorting - KeyError: 'to...
+FAILED test_reminders.py::test_reminders_filters_pagination_and_bounds - KeyE...
+FAILED test_renewals.py::test_renew_extends_due_date_and_marks_loan - Asserti...
+FAILED test_renewals.py::test_renew_due_date_rolls_over_holiday - AssertionEr...
+FAILED test_renewals.py::test_renew_rejects_second_attempt_returned_and_missing
+FAILED test_renewals.py::test_renew_rejects_overdue_and_reserved_loans - asse...
+FAILED test_renewals.py::test_renew_still_allowed_on_the_due_date - Assertion...
+FAILED test_reservations.py::test_reservation_requires_no_copies_and_no_duplicates
+FAILED test_reservations.py::test_queue_positions_follow_fifo_and_cancel_releases
+FAILED test_reservations.py::test_return_holds_copy_for_queue_head - KeyError...
+FAILED test_reservations.py::test_hold_expiry_cascades_to_next_reader - KeyEr...
+FAILED test_reservations.py::test_ready_reader_borrows_and_cancel_releases_hold
+FAILED test_v1_contract.py::test_borrow_and_return_round_trip - AssertionErro...
+23 failed, 6 passed in 13.90s

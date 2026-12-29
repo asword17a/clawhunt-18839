@@ -1,0 +1,71 @@
+.......FFF...................                                            [100%]
+=================================== FAILURES ===================================
+____________________ test_import_valid_csv_inserts_all_rows ____________________
+
+client = <httpx.Client object at 0x7fef89e29310>
+
+    def test_import_valid_csv_inserts_all_rows(client):
+        csv_text = "\n".join(
+            [
+                HEADER,
+                "978-1-000000-01-6,Designing Data-Intensive Applications,Martin Kleppmann,2017,distributed,2",
+                "9781000000023,Refactoring,Martin Fowler,2018,programming,1",
+            ]
+        )
+        resp = client.post("/api/books/import", json={"csv_text": csv_text}, headers=at(T0))
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["imported"] == 2
+        first, second = body["books"]
+        assert first["id"] == 7 and second["id"] == 8
+>       assert first["isbn"] == "9781000000016"  # hyphens stripped
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert '978-1-000000-01-6' == '9781000000016'
+E         
+E         - 9781000000016
+E         + 978-1-000000-01-6
+E         ?    + +      +  +
+
+test_import.py:21: AssertionError
+____________ test_import_reports_all_row_errors_and_inserts_nothing ____________
+
+client = <httpx.Client object at 0x7fef89de9d50>
+
+    def test_import_reports_all_row_errors_and_inserts_nothing(client):
+        csv_text = "\n".join(
+            [
+                HEADER,
+                "9781000000010,Bad Checksum,Author One,2020,programming,1",
+                "9781000000030,Bad Year And Copies,Author Two,1800,programming,0",
+                "9781000000047,,,2020,programming,1",
+                "9781000000054,Too Few Columns,Author Three",
+                "9781000000016,First Valid Row,Author Four,2020,programming,1",
+                "9781000000016,Duplicate In File,Author Five,2021,design,2",
+                "9780132350884,Already In Library,Author Six,2008,programming,1",
+            ]
+        )
+        resp = client.post("/api/books/import", json={"csv_text": csv_text}, headers=at(T0))
+>       assert resp.status_code == 422, resp.text
+E       AssertionError: Internal Server Error
+E       assert 500 == 422
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+test_import.py:50: AssertionError
+____________ test_import_header_errors_and_recovery_after_failures _____________
+
+client = <httpx.Client object at 0x7fef89e2e050>
+
+    def test_import_header_errors_and_recovery_after_failures(client):
+        bad_header = client.post(
+            "/api/books/import", json={"csv_text": "isbn,title,author,year,category\nx"}, headers=at(T0)
+        )
+>       assert bad_header.status_code == 422
+E       assert 201 == 422
+E        +  where 201 = <Response [201 Created]>.status_code
+
+test_import.py:75: AssertionError
+=========================== short test summary info ============================
+FAILED test_import.py::test_import_valid_csv_inserts_all_rows - AssertionErro...
+FAILED test_import.py::test_import_reports_all_row_errors_and_inserts_nothing
+FAILED test_import.py::test_import_header_errors_and_recovery_after_failures
+3 failed, 26 passed in 23.31s

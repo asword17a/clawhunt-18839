@@ -1,0 +1,187 @@
+F...F.F.....FF.F..F....F...F.                                            [100%]
+=================================== FAILURES ===================================
+____________ test_borrow_due_date_rolls_over_weekends_and_holidays _____________
+
+client = <httpx.Client object at 0x7f9a0df98cd0>
+
+    def test_borrow_due_date_rolls_over_weekends_and_holidays(client):
+        # Saturday 2026-03-14 + 14 days = Saturday 2026-03-28 -> Monday 2026-03-30
+        sat = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at("2026-03-14T10:00:00Z"))
+        assert sat.status_code == 201, sat.text
+        assert sat.json()["borrowed_on"] == "2026-03-14"
+>       assert sat.json()["due_date"] == expect_due_after_borrow("2026-03-14") == "2026-03-30"
+E       AssertionError: assert '2026-04-13' == '2026-03-30'
+E         
+E         - 2026-03-30
+E         + 2026-04-13
+
+test_clock_rules.py:10: AssertionError
+_________________________ test_fine_is_capped_per_loan _________________________
+
+client = <httpx.Client object at 0x7f9a0dcffd50>
+
+    def test_fine_is_capped_per_loan(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-01-02T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+>       assert loan["due_date"] == "2026-01-16"
+E       AssertionError: assert '2026-02-02' == '2026-01-16'
+E         
+E         - 2026-01-16
+E         + 2026-02-02
+
+test_fines.py:32: AssertionError
+________________ test_later_fine_uses_renewed_due_date_as_base _________________
+
+client = <httpx.Client object at 0x7f9a0c33ded0>
+
+    def test_later_fine_uses_renewed_due_date_as_base(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-03-02T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+>       assert loan["due_date"] == "2026-03-16"
+E       AssertionError: assert '2026-04-01' == '2026-03-16'
+E         
+E         - 2026-03-16
+E         ?       ^  -
+E         + 2026-04-01
+E         ?       ^ +
+
+test_fines.py:64: AssertionError
+_____________________ test_reminders_segments_and_sorting ______________________
+
+client = <httpx.Client object at 0x7f9a0dd1c910>
+
+    def test_reminders_segments_and_sorting(client):
+        page = client.get("/api/reminders", headers=at(T0)).json()
+        assert page["total"] == 2 and page["page"] == 1 and page["page_size"] == 20
+        items = page["items"]
+        # Sorted by due_date ascending: overdue first, then due soon.
+        assert [(i["loan_id"], i["segment"], i["due_date"], i["days_until_due"]) for i in items] == [
+            (2, "overdue", "2026-03-06", -4),
+            (1, "due_soon", "2026-03-11", 1),
+        ]
+        assert items[0]["book_id"] == 3 and items[0]["reader_id"] == 2
+        assert items[0]["book_title"] == "Introduction to Algorithms"
+        assert items[0]["reader_name"] == "Bruno Silva"
+        assert items[1]["book_id"] == 1 and items[1]["renew_count"] == 0
+    
+        only_overdue = client.get("/api/reminders", params={"segment": "overdue"}, headers=at(T0)).json()
+        assert [i["loan_id"] for i in only_overdue["items"]] == [2]
+        only_soon = client.get("/api/reminders", params={"segment": "due_soon"}, headers=at(T0)).json()
+        assert [i["loan_id"] for i in only_soon["items"]] == [1]
+        assert client.get("/api/reminders", params={"segment": "late"}, headers=at(T0)).status_code == 422
+    
+        # A loan due today (borrow 2026-02-24 -> due 2026-03-10) joins as due_soon with 0 days.
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-02-24T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        new_id = created.json()["id"]
+>       assert created.json()["due_date"] == "2026-03-10"
+E       AssertionError: assert '2026-03-26' == '2026-03-10'
+E         
+E         - 2026-03-10
+E         ?         ^^
+E         + 2026-03-26
+E         ?         ^^
+
+test_reminders.py:29: AssertionError
+_________________ test_reminders_filters_pagination_and_bounds _________________
+
+client = <httpx.Client object at 0x7f9a0dd1e590>
+
+    def test_reminders_filters_pagination_and_bounds(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 3}, headers=at("2026-02-24T10:00:00Z"))
+        assert created.status_code == 201
+        new_id = created.json()["id"]
+    
+        combined = client.get("/api/reminders", headers=at(T0)).json()
+>       assert combined["total"] == 3
+E       assert 2 == 3
+
+test_reminders.py:45: AssertionError
+____________________ test_renew_due_date_rolls_over_holiday ____________________
+
+client = <httpx.Client object at 0x7f9a0c33c590>
+
+    def test_renew_due_date_rolls_over_holiday(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at("2026-04-03T10:00:00Z"))
+        assert created.status_code == 201, created.text
+        loan_id = created.json()["id"]
+>       assert created.json()["due_date"] == "2026-04-17"
+E       AssertionError: assert '2026-05-04' == '2026-04-17'
+E         
+E         - 2026-04-17
+E         + 2026-05-04
+
+test_renewals.py:25: AssertionError
+___________________ test_renew_still_allowed_on_the_due_date ___________________
+
+client = <httpx.Client object at 0x7f9a0c330450>
+
+    def test_renew_still_allowed_on_the_due_date(client):
+        ok = client.post("/api/loans/1/renew", headers=at("2026-03-11T23:59:59Z"))
+        assert ok.status_code == 200, ok.text
+        assert ok.json()["due_date"] == "2026-03-25"
+    
+        # One second into the next UTC day the same loan would be overdue - checked on a fresh loan.
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at("2026-03-10T09:00:00Z"))
+        assert created.status_code == 201
+        loan_id = created.json()["id"]
+        late = client.post(f"/api/loans/{loan_id}/renew", headers=at("2026-03-25T00:00:01Z"))
+>       assert late.status_code == 409 and late.json()["detail"] == "Overdue loan cannot be renewed"
+E       assert (200 == 409)
+E        +  where 200 = <Response [200 OK]>.status_code
+
+test_renewals.py:81: AssertionError
+______________ test_ready_reader_borrows_and_cancel_releases_hold ______________
+
+client = <httpx.Client object at 0x7f9a0dcc55d0>
+
+    def test_ready_reader_borrows_and_cancel_releases_hold(client):
+        client.post("/api/books/6/reservations", json={"reader_id": 1}, headers=at(T0))
+        second = client.post("/api/books/6/reservations", json={"reader_id": 2}, headers=at(T0)).json()
+        client.post("/api/loans/4/return", headers=at(T0))
+    
+        # Reader 2 is only waiting and cannot jump the queue.
+        early = client.post("/api/loans", json={"book_id": 6, "reader_id": 2}, headers=at(T0))
+        assert early.status_code == 409 and early.json()["detail"] == "No copies available"
+    
+        borrowed = client.post("/api/loans", json={"book_id": 6, "reader_id": 1}, headers=at(T0))
+        assert borrowed.status_code == 201, borrowed.text
+        loan = borrowed.json()
+        assert loan["borrowed_on"] == "2026-03-10"
+>       assert loan["due_date"] == expect_due_after_borrow("2026-03-10") == "2026-03-24"
+E       AssertionError: assert '2026-04-09' == '2026-03-24'
+E         
+E         - 2026-03-24
+E         + 2026-04-09
+
+test_reservations.py:117: AssertionError
+______________________ test_borrow_and_return_round_trip _______________________
+
+client = <httpx.Client object at 0x7f9a0dcf8f50>
+
+    def test_borrow_and_return_round_trip(client):
+        created = client.post("/api/loans", json={"book_id": 2, "reader_id": 1}, headers=at(T0))
+        assert created.status_code == 201, created.text
+        loan = created.json()
+        assert loan["book_id"] == 2 and loan["reader_id"] == 1
+        assert loan["borrowed_on"] == "2026-03-10"
+>       assert loan["due_date"] == expect_due_after_borrow("2026-03-10") == "2026-03-24"
+E       AssertionError: assert '2026-04-09' == '2026-03-24'
+E         
+E         - 2026-03-24
+E         + 2026-04-09
+
+test_v1_contract.py:82: AssertionError
+=========================== short test summary info ============================
+FAILED test_clock_rules.py::test_borrow_due_date_rolls_over_weekends_and_holidays
+FAILED test_fines.py::test_fine_is_capped_per_loan - AssertionError: assert '...
+FAILED test_fines.py::test_later_fine_uses_renewed_due_date_as_base - Asserti...
+FAILED test_reminders.py::test_reminders_segments_and_sorting - AssertionErro...
+FAILED test_reminders.py::test_reminders_filters_pagination_and_bounds - asse...
+FAILED test_renewals.py::test_renew_due_date_rolls_over_holiday - AssertionEr...
+FAILED test_renewals.py::test_renew_still_allowed_on_the_due_date - assert (2...
+FAILED test_reservations.py::test_ready_reader_borrows_and_cancel_releases_hold
+FAILED test_v1_contract.py::test_borrow_and_return_round_trip - AssertionErro...
+9 failed, 20 passed in 23.65s
